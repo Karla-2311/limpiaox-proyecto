@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LimpiOax · Reporte ciudadano de basura</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f4f8f6;--card:#fff;--tx:#12302a;--mut:#5d756e;--pri:#2f8f80;--bd:#d3e2dd;--st:#dfece6}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1b18;--card:#172622;--tx:#e3f0ec;--mut:#9ab5ad;--pri:#3fb5a2;--bd:#2b4640;--st:#25403a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif}
+header{background:linear-gradient(135deg,#0f5a4c,#2f8f80);color:#fff;padding:16px}header h1{margin:0}header p{margin:2px 0 10px;opacity:.9;font-size:.9rem}
+nav{display:flex;gap:6px;overflow-x:auto}nav button{border:0;background:rgba(255,255,255,.2);color:#fff;padding:9px 14px;border-radius:20px;font:inherit;cursor:pointer;flex:none}nav .on{background:#fff;color:#0f5a4c;font-weight:600}
+main{max-width:900px;margin:auto;padding:14px}section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}h2{margin:0 0 8px;font-size:1.2rem}
+label{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 3px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.row{grid-template-columns:1fr}}
+.btn{background:var(--pri);color:#fff;border:0;padding:11px 16px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;margin-top:12px}.btn.s{background:var(--st);color:var(--tx)}
+.map{height:340px;border-radius:12px;border:1px solid var(--bd)}.hint{font-size:.82rem;color:var(--mut)}
+.tag{display:inline-block;padding:2px 10px;border-radius:12px;color:#fff;font-size:.78rem;font-weight:600}
+.ok{background:var(--st);border-radius:12px;padding:12px;margin-top:12px}.item{border-top:1px solid var(--bd);padding:10px 0}
+.bar{height:10px;background:var(--st);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pri)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:12px}.kpi div{background:var(--st);border-radius:12px;padding:10px}.kpi b{font-size:1.4rem;display:block}
+</style></head><body>
+<header><h1>♻ LimpiOax</h1><p>Reporta basura acumulada en Oaxaca de Juárez y da seguimiento a su atención</p>
+<nav id="nav"><button data-t="rep" class="on">Reportar</button><button data-t="map">Mapa público</button><button data-t="fol">Consultar folio</button><button data-t="adm">Panel municipal</button></nav></header>
+<main>
+<section id="rep" class="on"><div class="card"><h2>Nuevo reporte</h2>
+<label>1. Toca el mapa para marcar la ubicación</label><div id="m1" class="map"></div>
+<button class="btn s" id="gps" type="button">📍 Usar mi ubicación (GPS)</button> <span class="hint" id="pinmsg">Aún no has marcado un punto.</span>
+<div class="row"><div><label>Tipo de residuo</label><select id="tipo"><option>Plástico</option><option>Orgánico</option><option>Mixta</option><option>Escombro</option><option>Voluminosos</option></select></div>
+<div><label>Colonia</label><select id="col"><option>Centro</option><option>Jalatlaco</option><option>Reforma</option><option>Xochimilco</option><option>Volcanes</option><option>Otra</option></select></div></div>
+<label>Descripción del sitio</label><textarea id="desc" maxlength="500"></textarea>
+<div class="row"><div><label>Fecha</label><input type="date" id="fecha"></div><div><label>Fotografía (opcional, máx. 3 MB)</label><input type="file" id="foto" accept="image/*"></div></div>
+<label style="display:flex;gap:8px;color:var(--tx)"><input type="checkbox" id="priv" style="width:auto"><span>Acepto el aviso de privacidad: no se piden datos personales y el mapa público no los muestra.</span></label>
+<button class="btn" id="enviar" type="button">Enviar reporte</button><div id="res"></div></div></section>
+<section id="map"><div class="card"><h2>Mapa público de reportes</h2><div id="leg" class="hint"></div><div id="m2" class="map"></div></div></section>
+<section id="fol"><div class="card"><h2>Consultar estado de un reporte</h2><label>Folio</label><input id="qf" placeholder="LMP-0001"><button class="btn" id="buscar" type="button">Buscar</button><div id="qres"></div></div></section>
+<section id="adm"><div class="card" id="login"><h2>Acceso de autoridades de limpia</h2><div class="row"><div><label>Usuario</label><input id="us"></div><div><label>Contraseña</label><input type="password" id="pw"></div></div><button class="btn" id="entrar" type="button">Entrar</button><p class="hint" id="pwm"></p></div>
+<div id="panel" style="display:none"><div class="kpi" id="kpi"></div>
+<div class="row"><div class="card"><h2>Por tipo</h2><div id="bt"></div></div><div class="card"><h2>Por colonia</h2><div id="bc"></div></div></div>
+<div class="card"><h2>Zonas con acumulación recurrente</h2><div id="rec" class="hint"></div></div>
+<div class="card"><h2>Gestión de reportes</h2><div class="row"><div><label>Estado</label><select id="fe"><option value="">Todos</option></select></div><div><label>Tipo</label><select id="ft"><option value="">Todos</option></select></div></div><div id="lista"></div></div>
+<button class="btn s" id="salir" type="button">Cerrar sesión</button></div></section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const ES=['Recibido','En revisión','Programado','Atendido','Rechazado o duplicado'],CL={'Recibido':'#d97706','En revisión':'#2563eb','Programado':'#7c3aed','Atendido':'#16a34a','Rechazado o duplicado':'#6b7280'},TP=['Plástico','Orgánico','Mixta','Escombro','Voluminosos'];
+const $=s=>document.querySelector(s),esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const tag=e=>`<span class="tag" style="background:${CL[e]}">${e}</span>`;
+async function api(u,o={}){const t=sessionStorage.tk,r=await fetch(u,{...o,headers:{...(o.headers||{}),...(t?{Authorization:'Bearer '+t}:{})}});
+ if(!r.ok){if(r.status===401&&t)salir();throw new Error((await r.json().catch(()=>({}))).error||'Error '+r.status)}return r.json()}
+const C=[17.0654,-96.7236],tiles=m=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© colaboradores de OpenStreetMap'}).addTo(m);
+const m1=L.map('m1').setView(C,14),m2=L.map('m2').setView(C,13);tiles(m1);tiles(m2);
+let pin=null,cap=L.layerGroup().addTo(m2);$('#fecha').valueAsDate=new Date();
+$('#leg').innerHTML=ES.map(tag).join(' ');
+$('#nav').onclick=e=>{const t=e.target.dataset.t;if(!t)return;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b===e.target));
+ document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t));m1.invalidateSize();m2.invalidateSize();if(t==='map')cargarMapa();if(t==='adm'&&sessionStorage.tk)panel()};
+function poner(ll){pin?pin.setLatLng(ll):pin=L.marker(ll).addTo(m1);$('#pinmsg').textContent='Ubicación marcada ✔';}
+m1.on('click',e=>poner(e.latlng));m1.on('locationfound',e=>poner(e.latlng));m1.on('locationerror',()=>$('#pinmsg').textContent='No se pudo obtener el GPS; marca el punto en el mapa.');
+$('#gps').onclick=()=>m1.locate({setView:true,maxZoom:17,enableHighAccuracy:true});
+$('#enviar').onclick=async()=>{const m=$('#res');
+ if(!pin)return m.innerHTML='<p class="hint">⚠ Marca la ubicación.</p>';if(!$('#desc').value.trim())return m.innerHTML='<p class="hint">⚠ Agrega una descripción.</p>';
+ if(!$('#priv').checked)return m.innerHTML='<p class="hint">⚠ Acepta el aviso de privacidad.</p>';
+ const f=new FormData(),p=pin.getLatLng();f.append('tipo',$('#tipo').value);f.append('colonia',$('#col').value);f.append('descripcion',$('#desc').value);
+ f.append('fecha',$('#fecha').value);f.append('lat',p.lat);f.append('lng',p.lng);if($('#foto').files[0])f.append('foto',$('#foto').files[0]);
+ try{const r=await api('/api/reportes',{method:'POST',body:f});
+  m.innerHTML=`<div class="ok">✅ Reporte registrado. Tu folio es <b>${r.folio}</b>.${r.posibleDuplicado?`<br>Ya existe un reporte cercano (${r.posibleDuplicado}); se revisará.`:''}</div>`;
+  $('#desc').value='';$('#foto').value='';$('#priv').checked=false;m1.removeLayer(pin);pin=null;$('#pinmsg').textContent='Aún no has marcado un punto.'}
+ catch(e){m.innerHTML=`<p class="hint">⚠ ${esc(e.message)}</p>`}};
+async function cargarMapa(){cap.clearLayers();(await api('/api/reportes/publicos')).forEach(r=>L.circleMarker([r.lat,r.lng],{radius:9,color:'#fff',weight:2,fillColor:CL[r.estado],fillOpacity:.95})
+ .bindPopup(`<b>${r.folio}</b> ${tag(r.estado)}<br>${esc(r.tipo)} · ${esc(r.colonia)} · ${r.fecha}<br>${esc(r.descripcion)}`).addTo(cap))}
+$('#buscar').onclick=async()=>{try{const r=await api('/api/reportes/'+encodeURIComponent($('#qf').value.trim()));
+ $('#qres').innerHTML=`<div class="ok"><b>${r.folio}</b> ${tag(r.estado)}<br>${esc(r.tipo)} · ${esc(r.colonia)} · ${r.fecha}<br>${esc(r.descripcion)}${r.nota?`<br><i>Nota: ${esc(r.nota)}</i>`:''}
+ <div class="bar" style="margin-top:10px"><i style="width:${r.estado===ES[4]?100:(ES.indexOf(r.estado)+1)*25}%"></i></div></div>`}catch(e){$('#qres').innerHTML=`<p class="hint">${esc(e.message)}</p>`}};
+// ---- Panel municipal ----
+$('#fe').innerHTML+=ES.map(e=>`<option>${e}</option>`).join('');$('#ft').innerHTML+=TP.map(e=>`<option>${e}</option>`).join('');
+$('#entrar').onclick=async()=>{try{const r=await api('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:$('#us').value,password:$('#pw').value})});
+ sessionStorage.tk=r.token;$('#pw').value='';panel()}catch(e){$('#pwm').textContent=e.message}};
+function salir(){sessionStorage.removeItem('tk');$('#login').style.display='block';$('#panel').style.display='none'}$('#salir').onclick=salir;
+const bars=a=>a.map(x=>`<div style="margin:6px 0">${esc(x.tipo||x.colonia)} (${x.n})<div class="bar"><i style="width:${x.n/a[0].n*100}%"></i></div></div>`).join('')||'<p class="hint">Sin datos.</p>';
+async function panel(){$('#login').style.display='none';$('#panel').style.display='block';
+ const s=await api('/api/admin/estadisticas');
+ $('#kpi').innerHTML=`<div><b>${s.total}</b>Reportes</div><div><b>${s.total?Math.round(s.atendidos/s.total*100):0}%</b>Atendidos</div><div><b>${s.dias??'—'}</b>Días promedio</div><div><b>${s.total?Math.round(s.duplicados/s.total*100):0}%</b>Duplicados</div>`;
+ $('#bt').innerHTML=bars(s.porTipo);$('#bc').innerHTML=bars(s.porColonia);
+ $('#rec').innerHTML=s.recurrentes.map(z=>`📍 ${z.lat}, ${z.lng} — ${z.n} reportes`).join('<br>')||'Aún no hay zonas recurrentes.';lista()}
+async function lista(){const q=new URLSearchParams();if($('#fe').value)q.set('estado',$('#fe').value);if($('#ft').value)q.set('tipo',$('#ft').value);
+ const rs=await api('/api/admin/reportes?'+q);
+ $('#lista').innerHTML=rs.map(r=>`<div class="item"><b>${r.folio}</b> ${tag(r.estado)} <span class="hint">${r.fecha} · ${esc(r.tipo)} · ${esc(r.colonia)}${r.foto?` · <a href="/uploads/${r.foto}" target="_blank">📷</a>`:''}</span><br>${esc(r.descripcion)}
+ <div class="row"><select data-s="${r.folio}">${ES.map(e=>`<option${e===r.estado?' selected':''}>${e}</option>`).join('')}</select><input data-n="${r.folio}" placeholder="Nota o evidencia de atención" value="${esc(r.nota)}"></div></div>`).join('')||'<p class="hint">Sin reportes.</p>'}
+$('#fe').onchange=$('#ft').onchange=lista;
+$('#lista').onchange=async e=>{const f=e.target.dataset.s||e.target.dataset.n;if(!f)return;
+ await api('/api/admin/reportes/'+f,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(e.target.dataset.s?{estado:e.target.value}:{nota:e.target.value})});panel()};
+</script></body></html>
